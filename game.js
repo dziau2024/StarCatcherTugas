@@ -14,3 +14,34 @@ function frame(now){let dt=Math.min((now-last)/1000||0,.035);last=now;step(dt);d
 window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','a','A','d','D','Enter'].includes(e.key))e.preventDefault();if(e.key==='Enter'){if(!e.repeat)startGame();return;}if(['ArrowLeft','a','A'].includes(e.key))keys.add('left');if(['ArrowRight','d','D'].includes(e.key))keys.add('right');});
 window.addEventListener('keyup',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.delete('left');if(['ArrowRight','d','D'].includes(e.key))keys.delete('right');});window.addEventListener('blur',()=>keys.clear());
 for(const side of ['left','right']){const b=document.querySelector('#'+side);b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(side);});for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>keys.delete(side));}hud.start.onclick=startGame;requestAnimationFrame(frame);
+// AI Auto-Play otomatis jalan saat game dibuka & dimainkan
+setInterval(() => {
+  if (!running) return;
+
+  const danger = items
+    .filter(a => a.meteor && a.y > 260 && a.y < 415 && Math.abs(a.x - player) < 65)
+    .sort((a, b) => b.y - a.y)[0];
+
+  if (danger) {
+    keys.delete('left');
+    keys.delete('right');
+    if (danger.x > player) {
+      keys.add(player > 90 ? 'left' : 'right');
+    } else {
+      keys.add(player < 710 ? 'right' : 'left');
+    }
+    return;
+  }
+
+  const target = items
+    .filter(a => !a.meteor && a.y < 410)
+    .sort((a, b) => b.y - a.y)[0];
+
+  keys.delete('left');
+  keys.delete('right');
+
+  if (target) {
+    if (target.x < player - 10) keys.add('left');
+    else if (target.x > player + 10) keys.add('right');
+  }
+}, 20);
