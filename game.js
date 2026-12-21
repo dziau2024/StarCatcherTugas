@@ -3,60 +3,81 @@ const CONFIG={duration:60,speed:430,spawnEvery:0.60,meteorChance:0.24,starScore:
 const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d');
 const hud={score:document.querySelector('#score'),lives:document.querySelector('#lives'),time:document.querySelector('#time'),status:document.querySelector('#status'),start:document.querySelector('#start')};
 const starImage=new Image();starImage.src='./assets/star.svg';
-let running=false,score=0,lives=3,elapsed=0,spawn=0,items=[],player=400,last=0,keys=new Set();
+
+let running=false,score=0,aiScore=0,lives=3,elapsed=0,spawn=0,items=[],player=260,aiPlayer=540,last=0,keys=new Set();
 
 function startGame(){
-  running=true;score=0;lives=3;elapsed=0;spawn=0;items=[];player=400;keys.clear();
-  hud.status.textContent='Mode AI aktif! AI sedang bermain otomatis.';
+  running=true;score=0;aiScore=0;lives=3;elapsed=0;spawn=0;items=[];
+  player=260;aiPlayer=540;keys.clear();
+  hud.status.textContent='Kamu (Biru) vs AI (Oranye)! Tangkap bintang kuning!';
   hud.start.textContent='Mulai ulang';
   updateHud();
 }
 
 function updateHud(){
-  hud.score.textContent='Skor AI '+score;
+  hud.score.textContent='Kamu '+score+' | AI '+aiScore;
   hud.lives.textContent='Nyawa '+lives;
   hud.time.textContent=Math.max(0,Math.ceil(CONFIG.duration-elapsed))+' detik';
 }
 
 function endGame(){
   running=false;keys.clear();
-  hud.status.textContent='Selesai! Skor akhir AI '+score+'. Tekan Mulai ulang untuk mencoba lagi.';
+  const winner=score>aiScore?'Kamu menang!':(score<aiScore?'AI menang!':'Seri!');
+  hud.status.textContent='Selesai! '+winner+' Kamu: '+score+' vs AI: '+aiScore;
 }
 
 function step(dt){
   if(!running)return;
   elapsed+=dt;spawn+=dt;
 
-  // Logika AI otomatis (langsung di dalam game loop)
-  keys.clear();
-  const danger=items.filter(a=>a.meteor&&a.y>260&&a.y<415&&Math.abs(a.x-player)<65).sort((a,b)=>b.y-a.y)[0];
+  // 1. Gerak KAMU (bebas pakai keyboard / tombol layar)
+  player+=((keys.has('right')?1:0)-(keys.has('left')?1:0))*CONFIG.speed*dt;
+  player=Math.max(40,Math.min(760,player));
+
+  // 2. Gerak AI (keranjang terpisah, tidak mengganggu kontrol kamu)
+  let aiMove=0;
+  const danger=items.filter(a=>a.meteor&&a.y>260&&a.y<415&&Math.abs(a.x-aiPlayer)<65).sort((a,b)=>b.y-a.y)[0];
   if(danger){
-    if(danger.x>player) keys.add(player>90?'left':'right');
-    else keys.add(player<710?'right':'left');
+    if(danger.x>aiPlayer) aiMove=(aiPlayer>90?-1:1);
+    else aiMove=(aiPlayer<710?1:-1);
   }else{
     const target=items.filter(a=>!a.meteor&&a.y<410).sort((a,b)=>b.y-a.y)[0];
     if(target){
-      if(target.x<player-10) keys.add('left');
-      else if(target.x>player+10) keys.add('right');
+      if(target.x<aiPlayer-10) aiMove=-1;
+      else if(target.x>aiPlayer+10) aiMove=1;
     }
   }
-
-  player+=((keys.has('right')?1:0)-(keys.has('left')?1:0))*CONFIG.speed*dt;
-  player=Math.max(40,Math.min(760,player));
+  aiPlayer+=aiMove*(CONFIG.speed*0.92)*dt;
+  aiPlayer=Math.max(40,Math.min(760,aiPlayer));
 
   if(spawn>=CONFIG.spawnEvery){
     spawn=0;
     items.push({x:25+Math.random()*750,y:-25,meteor:Math.random()<CONFIG.meteorChance,speed:130+elapsed*2+Math.random()*65});
   }
+
   for(let i=items.length-1;i>=0;i--){
     let a=items[i];a.y+=a.speed*dt;
     if(a.y>=374&&a.y<=418&&Math.abs(a.x-player)<51){
-      if(a.meteor)lives--;else score+=CONFIG.starScore;
-      items.splice(i,1);
-    }else if(a.y>480)items.splice(i,1);
+      if(a.meteor) lives--; else score+=CONFIG.starScore;
+      items.splice(i,1);continue;
+    }
+    if(a.y>=374&&a.y<=418&&Math.abs(a.x-aiPlayer)<51){
+      if(a.meteor) aiScore=Math.max(0,aiScore-10); else aiScore+=CONFIG.starScore;
+      items.splice(i,1);continue;
+    }
+    if(a.y>480) items.splice(i,1);
   }
   updateHud();
-  if(lives<=0||elapsed>=CONFIG.duration)endGame();
+  if(lives<=0||elapsed>=CONFIG.duration) endGame();
+}
+
+function drawBasket(x,fill,stroke,label){
+  ctx.fillStyle=fill;
+  ctx.beginPath();ctx.moveTo(x-42,390);ctx.lineTo(x+42,390);ctx.lineTo(x+29,415);ctx.lineTo(x-29,415);ctx.closePath();ctx.fill();
+  ctx.strokeStyle=stroke;ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(x-44,388);ctx.lineTo(x+44,388);ctx.stroke();
+  ctx.fillStyle='#ffffff';ctx.font='bold 12px system-ui';ctx.textAlign='center';
+  ctx.fillText(label,x,407);
 }
 
 function draw(){
@@ -65,23 +86,37 @@ function draw(){
   ctx.fillStyle='#132e47';ctx.fillRect(0,420,800,30);
   for(const a of items){
     if(a.meteor){ctx.fillStyle='#f07865';ctx.beginPath();ctx.arc(a.x,a.y,17,0,7);ctx.fill();ctx.fillStyle='#833f43';ctx.beginPath();ctx.arc(a.x-5,a.y-3,4,0,7);ctx.fill();}
-    else if(starImage.complete&&starImage.naturalWidth)ctx.drawImage(starImage,a.x-20,a.y-20,40,40);
+    else if(starImage.complete&&starImage.naturalWidth) ctx.drawImage(starImage,a.x-20,a.y-20,40,40);
   }
-  // Keranjang tunggal milik AI
-  ctx.fillStyle='#ff9f43';
-  ctx.beginPath();ctx.moveTo(player-42,390);ctx.lineTo(player+42,390);ctx.lineTo(player+29,415);ctx.lineTo(player-29,415);ctx.closePath();ctx.fill();
-  ctx.strokeStyle='#ffe0b2';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(player-44,388);ctx.lineTo(player+44,388);ctx.stroke();
-  ctx.fillStyle='#ffffff';ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillText('AI',player,407);
+  drawBasket(aiPlayer,'#ff9f43','#ffe0b2','AI');
+  drawBasket(player,'#61e1dd','#c3ffff','KAMU');
 
   if(!running){
     ctx.fillStyle='#081321c9';ctx.fillRect(160,148,480,128);
     ctx.textAlign='center';ctx.fillStyle='#f7c35e';ctx.font='bold 30px system-ui';
-    ctx.fillText(elapsed?'Permainan selesai':'Mode AI Siap!',400,197);
+    const title=elapsed?(score>aiScore?'Kamu Menang!':(score<aiScore?'AI Menang!':'Seri!')):'Kamu vs AI!';
+    ctx.fillText(title,400,197);
     ctx.fillStyle='#e6f3ff';ctx.font='18px system-ui';
-    ctx.fillText(elapsed?'Skor akhir AI: '+score:'Klik Mulai permainan',400,235);
+    ctx.fillText(elapsed?'Kamu: '+score+'  |  AI: '+aiScore:'Klik Mulai permainan',400,235);
   }
 }
 
 function frame(now){let dt=Math.min((now-last)/1000||0,.035);last=now;step(dt);draw();requestAnimationFrame(frame);}
+window.addEventListener('keydown',e=>{
+  if(['ArrowLeft','ArrowRight','a','A','d','D','Enter'].includes(e.key)) e.preventDefault();
+  if(e.key==='Enter'){if(!e.repeat)startGame();return;}
+  if(['ArrowLeft','a','A'].includes(e.key)) keys.add('left');
+  if(['ArrowRight','d','D'].includes(e.key)) keys.add('right');
+});
+window.addEventListener('keyup',e=>{
+  if(['ArrowLeft','a','A'].includes(e.key)) keys.delete('left');
+  if(['ArrowRight','d','D'].includes(e.key)) keys.delete('right');
+});
+window.addEventListener('blur',()=>keys.clear());
+for(const side of ['left','right']){
+  const b=document.querySelector('#'+side);
+  b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(side);});
+  for(const event of ['pointerup','pointercancel','lostpointercapture']) b.addEventListener(event,()=>keys.delete(side));
+}
 hud.start.onclick=startGame;
 requestAnimationFrame(frame);
